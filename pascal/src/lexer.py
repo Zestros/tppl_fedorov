@@ -1,9 +1,12 @@
 from .token import Token, TokenType
 
 OPERATORS = "+-*/"
+
 KEYWORDS = {
     "begin": TokenType.BEGIN,
     "end": TokenType.END,
+    "mod": TokenType.OPERATOR,
+    "print": TokenType.PRINT
 }
 
 

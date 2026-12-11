@@ -1,6 +1,6 @@
 from .token import Token, TokenType
 from .lexer import Lexer
-from .nodes import Node, BinOp, Number, Variable, Empty, Assign, UnaryOp
+from .nodes import Node, BinOp, Number, Variable, Empty, Assign, UnaryOp, Print
 
 class Parser():
 
@@ -62,7 +62,7 @@ class Parser():
             stat = self.statement()
             result.append(stat)
         token = self._current_token
-        if token.type_ in (TokenType.ID, TokenType.BEGIN):
+        if token.type_ in (TokenType.ID, TokenType.BEGIN, TokenType.PRINT):
             raise SyntaxError(f"expected ';' at position {token.pos}")
 
         return result
@@ -73,6 +73,9 @@ class Parser():
 
         if token.type_ == TokenType.BEGIN:
             return self.complex_statement()
+
+        if token.type_ == TokenType.PRINT:
+            return self.print_statement()
 
         if token.type_ == TokenType.ID:
             return self.assignment()
@@ -110,7 +113,7 @@ class Parser():
     def term(self) -> Node:
         result = self.factor()
         while (self._current_token.type_ == TokenType.OPERATOR and 
-               self._current_token.value in ("*", "/")):
+               self._current_token.value in ("*", "/", "mod")):
             token = self._current_token
             self.check_token(TokenType.OPERATOR)
             result = BinOp(result, token, self.factor())
@@ -137,3 +140,8 @@ class Parser():
             return result
 
         raise SyntaxError(f"invalid factor at position {token.pos}")
+
+    def print_statement(self) -> Node:
+        self.check_token(TokenType.PRINT)
+        expr = self.expr()
+        return Print(expr)

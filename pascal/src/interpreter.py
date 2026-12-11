@@ -1,5 +1,5 @@
 from .parser import Parser
-from .nodes import Node, Number, BinOp, UnaryOp, Variable, Assign, Empty
+from .nodes import Node, Number, BinOp, UnaryOp, Variable, Assign, Empty, Print
 
 
 class NodeVisitor():
@@ -37,6 +37,8 @@ class Interpreter(NodeVisitor):
                 return left / right
             case "^":
                 return left ** right
+            case "mod":
+                return left % right
             case _:
                 raise ValueError(f"invalid operator {node.op.value!r}")
 
@@ -78,6 +80,11 @@ class Interpreter(NodeVisitor):
 
     def visit_empty(self, node: Empty) -> None:
         pass
+
+
+    def visit_print(self, node: Print) -> None:
+        value = self.visit(node.expr)
+        print(value)
 
     def eval(self, code: str) -> float:
         return self.visit(self.parser.parse(code))

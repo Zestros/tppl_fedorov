@@ -13,6 +13,7 @@ class TokenType(Enum):
     RPAREN = auto()
     DOT = auto()
     EOF = auto()
+    PRINT = auto()
 
 
 class Token:

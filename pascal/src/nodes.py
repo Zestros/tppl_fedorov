@@ -51,4 +51,12 @@ class UnaryOp(Node):
 
     def __str__(self):
         return f"UnaryOp{self.op.value} ({self.operand})"
+
+class Print(Node):
+
+    def __init__(self, expr: Node):
+        self.expr = expr
+
+    def __str__(self):
+        return f"Print ({self.expr})"
     
