@@ -66,7 +66,7 @@ class Lexer:
             return Token(TokenType.SEMI, char, pos)
         if char.isalpha() or char == "_":
             while self._current_char is not None and (
-                self._current_char.isalpha() or self._current_char == "_"
+                self._current_char.isalnum() or self._current_char == "_"
             ):
                 self.forward()
 

@@ -34,10 +34,14 @@ class Interpreter(NodeVisitor):
             case "*":
                 return left * right
             case "/":
+                if right == 0:
+                    raise ZeroDivisionError(f"division by zero at position {node.op.pos}")
                 return left / right
             case "^":
                 return left ** right
             case "mod":
+                if right == 0:
+                    raise ZeroDivisionError(f"division by zero at position {node.op.pos}")
                 return left % right
             case _:
                 raise ValueError(f"invalid operator {node.op.value!r}")
@@ -55,7 +59,8 @@ class Interpreter(NodeVisitor):
         for scope in reversed(self._scopes):
             if name in scope:
                 return scope[name]
-        raise RuntimeError(f"Неизвестная переменная {name!r}")
+        raise RuntimeError( f"unknow variable {name!r}" f" at position {node.token.pos}"
+)
 
     def visit_list(self, statements) -> dict[str, int | float]:
         scope = {}
