@@ -50,6 +50,10 @@ class Lexer:
                 self.forward()
         if digits == 0:
             raise SyntaxError(f"invalid number at position {start}")
+        
+        if (self._current_char is not None and
+            (self._current_char.isalpha() or self._current_char == "_")):
+            raise SyntaxError(f"invalid identifier at position {start}")
         return self._text[start:self._pos]
 
 
