@@ -20,7 +20,7 @@ repeat 10 {
     set 0 color #FFA500;
     wait 100ms;
 
-    set 0 color #FFFFFF
+    set 0 color #FFFFFF;
     wait 100ms;
 
     set 0 color #FF0000;
