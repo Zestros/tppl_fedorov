@@ -7,14 +7,15 @@ from src.device import Device, DeviceError
 
 
 termios = pytest.importorskip("termios")
+tty = pytest.importorskip("tty")
 FRAME = "F" + "FF0000" + "000000" * 7
 FRAME_BYTES = (FRAME + "\n").encode("ascii")
 
 
 @pytest.fixture
 def port():
-    """Два конца виртуального кабеля. Glow открывает slave, тест отвечает через master."""
     master, slave = os.openpty()
+    tty.setraw(slave)
     device = Device(os.ttyname(slave), timeout=0.1)
     os.set_blocking(master, False)
     simulator = os.fdopen(master, "r+b", buffering=0)
@@ -29,11 +30,33 @@ def port():
 @pytest.fixture
 def connection(port):
     device, simulator, _ = port
+    simulator.write(b"READY\n")
     device.open()
     return device, simulator
 
 
-@pytest.mark.parametrize("reply", [b"OK\n", b"READY\nOK\n", b"READY\r\nOK\r\n"])
+def test_waits_for_ready_after_noise(port):
+    device, simulator, _ = port
+    simulator.write(b"\xff\nBooting device...\nNOT READY\nnoise\nREADY\r\nOK\n")
+
+    device.send_frame(FRAME)
+
+    assert device.started_at is not None
+    assert simulator.readline() == FRAME_BYTES
+
+
+def test_no_frame_without_ready(port):
+    device, simulator, _ = port
+    with patch("src.device.select", return_value=([], [], [])) as wait:
+        with pytest.raises(DeviceError, match="время ожидания"):
+            device.send_frame(FRAME)
+
+    assert 4.9 < wait.call_args.args[-1] <= 5
+    assert device.started_at is None
+    assert not simulator.read(1)
+
+
+@pytest.mark.parametrize("reply", [b"OK\n", b"READY\nOK\n", b"READY\r\nOK\r\n", b"READY\nREADY\nOK\n"])
 def test_send_frame(connection, reply):
     device, simulator = connection
     simulator.write(reply)
@@ -134,7 +157,8 @@ def test_regular_file_is_not_a_port(tmp_path):
 
 
 def test_open_configures_port(port):
-    device, _, slave = port
+    device, simulator, slave = port
+    simulator.write(b"READY\n")
     fd = device.open()
     assert device.open() == fd
 
@@ -146,7 +170,8 @@ def test_open_configures_port(port):
 
 
 def test_close_restores_port(port):
-    device, _, slave = port
+    device, simulator, slave = port
+    simulator.write(b"READY\n")
     before = termios.tcgetattr(slave)
     fd = device.open()
 
@@ -160,9 +185,10 @@ def test_close_restores_port(port):
 
 
 def test_can_reopen_after_configuration_error(port):
-    device, _, _ = port
+    device, simulator, _ = port
     with patch("src.device.termios.tcsetattr", side_effect=termios.error("disconnected")):
         with pytest.raises(DeviceError, match="Не удалось открыть порт"):
             device.open()
 
+    simulator.write(b"READY\n")
     device.open()

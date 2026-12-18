@@ -151,7 +151,9 @@ def test_cli_sends_frames_and_closes_port(cli_file, capsys, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["main.py", "--port", "/dev/pts/13", str(cli_file)])
 
     with patch("src.cli.Device", autospec=True) as device, patch("src.output.time.sleep") as sleep:
-        main()
+        device.return_value.started_at = 10.0
+        with patch("src.output.monotonic", return_value=10.26):
+            main()
 
     device.assert_called_once_with("/dev/pts/13")
     black = "F" + "000000" * 8
@@ -164,7 +166,7 @@ def test_cli_sends_frames_and_closes_port(cli_file, capsys, monkeypatch):
         call.close(),
     ]
     sleep.assert_called_once_with(0.25)
-    assert capsys.readouterr() == ("", "")
+    assert capsys.readouterr() == ("Виртуальное время: 250 ms.\nРеальное время: 260 ms.\n", "")
 
 
 @pytest.mark.parametrize(

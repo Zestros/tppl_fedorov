@@ -1,6 +1,6 @@
 import time
 from typing import Protocol
-
+from time import monotonic
 from .device import Device, DeviceError
 from .led import Led
 
@@ -52,4 +52,8 @@ class DeviceOutput(Output):
         time.sleep(duration / 1000)
 
     def finish(self, time: int) -> None:
-        pass
+        print(f"Виртуальное время: {time} ms.")
+
+        if self._device.started_at is not None:
+            elapsed = monotonic() - self._device.started_at
+            print(f"Реальное время: {elapsed * 1000:.0f} ms.")

@@ -97,6 +97,8 @@ def test_device_output_waits_in_seconds(duration, seconds):
 
 def test_device_finish_preserves_last_frame(capsys):
     device = Mock(spec=Device)
-    DeviceOutput(device).finish(500)
+    device.started_at = 10.0
+    with patch("src.output.monotonic", return_value=10.525):
+        DeviceOutput(device).finish(500)
     device.send_frame.assert_not_called()
-    assert capsys.readouterr() == ("", "")
+    assert capsys.readouterr().out == "Виртуальное время: 500 ms.\nРеальное время: 525 ms.\n"

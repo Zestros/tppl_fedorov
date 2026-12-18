@@ -19,7 +19,7 @@ class Device:
         self._timeout = timeout
         self._fd: int | None = None
         self._settings = None
-        self._first_frame = True
+        self.started_at: float | None = None
 
     def open(self) -> int:
         if self._fd is not None:
@@ -37,8 +37,12 @@ class Device:
             controls[termios.VTIME] = 0
             settings = [0, 0, flags, 0, speed, speed, controls]
             termios.tcsetattr(self._fd, termios.TCSANOW, settings)
-            self._first_frame = True
+            self._wait_ready(self._fd)
+            self.started_at = monotonic()
             return self._fd
+        except DeviceError:
+            self.close()
+            raise
         except (OSError, termios.error) as exc:
             self.close()
             raise DeviceError(f"Не удалось открыть порт «{self._port}». {exc}") from exc
@@ -48,6 +52,7 @@ class Device:
             return
 
         fd, self._fd = self._fd, None
+        self.started_at = None
         try:
             if self._settings is not None:
                 termios.tcsetattr(fd, termios.TCSANOW, self._settings)
@@ -65,17 +70,24 @@ class Device:
                 return
         raise DeviceError(f"Истекло время ожидания на порту «{self._port}».")
 
-    def _read_response(self, fd: int, deadline: float) -> bytes:
+    def _wait_ready(self, fd: int) -> None:
+        deadline = monotonic() + 5
+        while self._read_response(fd, deadline, startup=True) != b"READY":
+            pass
+
+    def _read_response(self, fd: int, deadline: float, startup: bool = False) -> bytes:
         response = bytearray()
-        while len(response) < len(b"READY\r\n"):
+        while True:
             self._wait([fd], [], deadline)
             char = os.read(fd, 1)
             if not char:
                 raise DeviceError(f"Соединение с устройством «{self._port}» потеряно.")
             if char == b"\n":
                 return bytes(response).removesuffix(b"\r")
-            response.extend(char)
-        raise DeviceError("Слишком длинный ответ устройства.")
+            if len(response) < 7:
+                response.extend(char)
+            if len(response) == 7 and not startup:
+                raise DeviceError("Слишком длинный ответ устройства.")
 
     def send_frame(self, frame: str) -> None:
         fd = self.open()
@@ -90,9 +102,8 @@ class Device:
                 data = data[written:]
 
             response = self._read_response(fd, deadline)
-            if self._first_frame and response == b"READY":
+            while response == b"READY":
                 response = self._read_response(fd, deadline)
-            self._first_frame = False
         except OSError as exc:
             raise DeviceError(f"Ошибка обмена через порт «{self._port}». {exc}") from exc
 
