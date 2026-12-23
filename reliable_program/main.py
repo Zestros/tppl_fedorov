@@ -3,6 +3,7 @@ import math
 import signal
 
 from src.collector import collect
+from src.request import DEFAULT_TIMEOUT
 
 
 def duration_seconds(value: str) -> float:
@@ -23,6 +24,13 @@ def main() -> None:
         "--duration", type=duration_seconds, default=60.0, metavar="SECONDS",
         help="Время сбора в секундах (по умолчанию 60)",
     )
+    parser.add_argument(
+        "--timeout", type=duration_seconds, default=DEFAULT_TIMEOUT, metavar="SECONDS",
+        help="Лимит на подключение и на каждый обмен в секундах (по умолчанию %(default)s)",
+    )
+    parser.add_argument(
+        "--verbose", action="store_true", help="Выводить диагностику соединений в stderr",
+    )
     args = parser.parse_args()
 
     interrupted = False
@@ -33,7 +41,10 @@ def main() -> None:
 
     previous = signal.signal(signal.SIGINT, handle_interrupt)
     try:
-        if not collect(args.host, args.connections, args.duration, lambda: interrupted):
+        if not collect(
+            args.host, args.connections, args.duration, lambda: interrupted,
+            timeout=args.timeout, verbose=args.verbose,
+        ):
             raise SystemExit(1)
     finally:
         signal.signal(signal.SIGINT, previous)

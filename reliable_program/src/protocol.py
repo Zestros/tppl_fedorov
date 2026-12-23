@@ -19,7 +19,7 @@ def recv_exact(
         if deadline is not None:
             remaining = deadline - monotonic()
             if remaining <= 0:
-                raise TimeoutError("Истекло время чтения ответа")
+                raise TimeoutError(f"Истекло время чтения ответа, получено {len(data)}/{size} байт")
             sock.settimeout(min(remaining, 0.1) if stop is not None else remaining)
 
         try:

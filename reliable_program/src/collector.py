@@ -4,7 +4,7 @@ from time import monotonic, sleep
 
 from .csv_writer import CsvWriter
 from .protocol import ACCEL, TEMP_PRESSURE
-from .request import Request
+from .request import DEFAULT_TIMEOUT, Request
 
 
 def format_summary(name: str, workers: list[Request], saved: int) -> str:
@@ -14,7 +14,8 @@ def format_summary(name: str, workers: list[Request], saved: int) -> str:
 
 
 def collect(
-    host: str, connections: int, duration: float, interrupted: Callable[[], bool]
+    host: str, connections: int, duration: float, interrupted: Callable[[], bool],
+    *, timeout: float = DEFAULT_TIMEOUT, verbose: bool = False,
 ) -> bool:
     stop = Event()
     weather = CsvWriter(
@@ -26,12 +27,16 @@ def collect(
     writers = []
     readers = []
     requests = {}
-    deadline = monotonic() + duration
+    started = monotonic()
+    deadline = started + duration
     for name, port, output in servers:
         writers.append(Thread(target=output, name=f"{name}-csv"))
         requests[name] = []
         for number in range(1, connections + 1):
-            worker = Request(host, port, output, stop)
+            worker = Request(
+                host, port, output, stop,
+                timeout=timeout, verbose=verbose, started=started,
+            )
             requests[name].append(worker)
             readers.append(Thread(target=worker, args=(deadline,), name=f"{name}-{number}"))
 
