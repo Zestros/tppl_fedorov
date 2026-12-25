@@ -5,6 +5,7 @@ from time import monotonic
 
 from .csv_writer import CsvWriter
 from .protocol import parse_packet, read_packet, recv_exact
+from .recovery import read_tail
 
 
 DEFAULT_TIMEOUT = 2.0
@@ -15,6 +16,7 @@ class Request:
     def __init__(
         self, host: str, port: int, output: CsvWriter, stop: Event, *,
         timeout: float = DEFAULT_TIMEOUT, verbose: bool = False, started: float | None = None,
+        dump_hex: bool = False,
     ):
         self.host = host
         self.port = port
@@ -23,17 +25,22 @@ class Request:
         self.stop = stop
         self.timeout = timeout
         self.verbose = verbose
+        self.dump_hex = dump_hex
+        self.gets = 0
+        self.session = 0
+        self.packet_no = 0
         self.started = monotonic() if started is None else started
         self.received = 0
         self.valid = 0
 
     def log(self, stage: str, message: str) -> None:
-        if self.verbose:
-            elapsed = monotonic() - self.started
-            sys.stderr.write(
-                f"[{elapsed:.3f}s] [{current_thread().name}] "
-                f"{self.host}:{self.port} {stage} {message}\n"
-            )
+        if stage != "HEX" and not self.verbose:
+            return
+        elapsed = monotonic() - self.started
+        sys.stderr.write(
+            f"[{elapsed:.3f}s] [{current_thread().name}] "
+            f"{self.host}:{self.port} {stage} {message}\n"
+        )
 
     def running(self, deadline: float) -> bool:
         return (
@@ -57,19 +64,28 @@ class Request:
                     if recv_exact(sock, len(b"granted"), auth_end, self.stop) != b"granted":
                         raise ConnectionError("Сервер не подтвердил доступ")
 
+                    self.session += 1
+                    self.packet_no = 0
                     self.log(stage, "granted")
 
                     stage = "GET"
-                    while self.running(deadline):
-                        packet_end = self.send(sock, b"get", deadline)
-                        packet = read_packet(sock, self.layout, packet_end, self.stop)
-                        self.process_packet(packet)
+                    self.poll(sock, deadline)
 
             except OSError as error:
                 if not self.running(deadline):
                     return
                 self.log(stage, f"{type(error).__name__} — {error}")
                 self.stop.wait(min(RETRY_DELAY, max(0, deadline - monotonic())))
+
+    def poll(self, sock: socket.socket, deadline: float) -> None:
+        while self.running(deadline):
+            packet_end = self.send(sock, b"get", deadline)
+            self.gets += 1
+            packet = read_packet(sock, self.layout, packet_end, self.stop)
+
+            if not self.process_packet(packet + read_tail(sock)):
+                self.log("RECONNECT", "Некорректный ответ, переподключение")
+                return
 
     def send(self, sock: socket.socket, command: bytes, deadline: float) -> float:
         """Отправка команды и весь ответ делят один лимит времени."""
@@ -81,11 +97,18 @@ class Request:
         sock.sendall(command)
         return now + timeout
 
-    def process_packet(self, packet: bytes) -> None:
+    def process_packet(self, packet: bytes) -> bool:
         self.received += 1
         data = parse_packet(packet, self.layout)
+        if self.dump_hex:
+            self.packet_no += 1
+            status = "OK" if data is not None else "BAD"
+            self.log(
+                "HEX",
+                f"session={self.session} n={self.packet_no} len={len(packet)} "
+                f"{status} expected={sum(packet[:-1]) % 256:02x} data={packet.hex(' ')}",
+            )
         if data is not None:
             self.valid += 1
             self.output.put(data)
-        else:
-            self.log("GET", "Пакет отклонён при проверке длины или контрольной суммы")
+        return data is not None

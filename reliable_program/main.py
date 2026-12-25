@@ -31,6 +31,10 @@ def main() -> None:
     parser.add_argument(
         "--verbose", action="store_true", help="Выводить диагностику соединений в stderr",
     )
+    parser.add_argument(
+        "--hex", action="store_true", dest="dump_hex",
+        help="Показывать полные блоки ответов на get в hex в stderr",
+    )
     args = parser.parse_args()
 
     interrupted = False
@@ -43,7 +47,7 @@ def main() -> None:
     try:
         if not collect(
             args.host, args.connections, args.duration, lambda: interrupted,
-            timeout=args.timeout, verbose=args.verbose,
+            timeout=args.timeout, verbose=args.verbose, dump_hex=args.dump_hex,
         ):
             raise SystemExit(1)
     finally:

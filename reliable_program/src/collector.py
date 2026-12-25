@@ -10,12 +10,17 @@ from .request import DEFAULT_TIMEOUT, Request
 def format_summary(name: str, workers: list[Request], saved: int) -> str:
     received = sum(worker.received for worker in workers)
     valid = sum(worker.valid for worker in workers)
-    return f"{name}: received={received}, valid={valid}, saved={saved}"
+    gets = sum(worker.gets for worker in workers)
+    ratio = f"{100 * valid / gets:.2f}%" if gets else "N/A"
+    return (
+        f"{name}: received={received}, valid={valid}, saved={saved}, "
+        f"get={gets}, valid_per_get={ratio}"
+    )
 
 
 def collect(
     host: str, connections: int, duration: float, interrupted: Callable[[], bool],
-    *, timeout: float = DEFAULT_TIMEOUT, verbose: bool = False,
+    *, timeout: float = DEFAULT_TIMEOUT, verbose: bool = False, dump_hex: bool = False,
 ) -> bool:
     stop = Event()
     weather = CsvWriter(
@@ -35,7 +40,7 @@ def collect(
         for number in range(1, connections + 1):
             worker = Request(
                 host, port, output, stop,
-                timeout=timeout, verbose=verbose, started=started,
+                timeout=timeout, verbose=verbose, started=started, dump_hex=dump_hex,
             )
             requests[name].append(worker)
             readers.append(Thread(target=worker, args=(deadline,), name=f"{name}-{number}"))
